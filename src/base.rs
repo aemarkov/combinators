@@ -36,12 +36,9 @@ where
     move |s: &'a str| {
         let byte_offset = s
             .char_indices()
-            // add extra iteration, because nth(s.len()) points one position behind the
-            // string
-            .chain(std::iter::once((s.len(), char::default())))
-            .skip_while(|(_, c)| f(*c))
-            .next()?;
-        let (value, residual) = s.split_at(byte_offset.0);
+            .find(|&(_, c)| !f(c))
+            .map_or(s.len(), |(i, _)| i);
+        let (value, residual) = s.split_at(byte_offset);
         Some(Parsed::new(value, residual))
     }
 }
@@ -103,5 +100,16 @@ mod tests {
         assert!(res.is_some());
         assert_eq!(res.unwrap().value, "");
         assert_eq!(res.unwrap().residual, "123привет");
+
+        // predicate that is true for '\0' must not affect the end-of-input handling
+        let res = take_while(|c| c != ';').parse("abc");
+        assert!(res.is_some());
+        assert_eq!(res.unwrap().value, "abc");
+        assert_eq!(res.unwrap().residual, "");
+
+        let res = take_while(|c| !c.is_whitespace()).parse("abc");
+        assert!(res.is_some());
+        assert_eq!(res.unwrap().value, "abc");
+        assert_eq!(res.unwrap().residual, "");
     }
 }
