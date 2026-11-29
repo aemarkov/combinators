@@ -146,42 +146,42 @@ functions don't create parsers, they are parsers. It's OK while they don't have 
 */
 
 pub fn nt_expr(str: &str) -> ParserResult<AstNode> {
-    map(and2(nt_term, nt_expr1), |(a, b)| {
-        AstNode::Expr(Box::new(a), Box::new(b))
-    })(str)
+    (nt_term, nt_expr1)
+        .and()
+        .map(|(a, b)| AstNode::Expr(Box::new(a), Box::new(b)))
+        .parse(str)
 }
 
 fn nt_expr1<'a>(str: &'a str) -> ParserResult<AstNode> {
-    or(
-        map(and3(plus_minus(), nt_term, nt_expr1), |(op, a, b)| {
-            AstNode::Expr1(Box::new(AstNode::Op(op)), Box::new(a), Box::new(b))
-        }),
-        eps,
-    )(str)
+    (plus_minus(), nt_term, nt_expr1)
+        .and()
+        .map(|(op, a, b)| AstNode::Expr1(Box::new(AstNode::Op(op)), Box::new(a), Box::new(b)))
+        .or(eps)
+        .parse(str)
 }
 
 pub fn nt_term(str: &str) -> ParserResult<AstNode> {
-    map(and2(factor, nt_term1), |(a, b)| {
-        AstNode::Term(Box::new(a), Box::new(b))
-    })(str)
+    (factor, nt_term1)
+        .and()
+        .map(|(a, b)| AstNode::Term(Box::new(a), Box::new(b)))
+        .parse(str)
 }
 
 pub fn nt_term1(str: &str) -> ParserResult<AstNode> {
-    or(
-        map(and3(mul_div(), factor, nt_term1), |(op, a, b)| {
-            AstNode::Term1(Box::new(AstNode::Op(op)), Box::new(a), Box::new(b))
-        }),
-        eps,
-    )(str)
+    (mul_div(), factor, nt_term1)
+        .and()
+        .map(|(op, a, b)| AstNode::Term1(Box::new(AstNode::Op(op)), Box::new(a), Box::new(b)))
+        .or(eps)
+        .parse(str)
 }
 
 pub fn factor(str: &str) -> ParserResult<AstNode> {
-    or(
-        map(nt_num, |x| AstNode::Factor(Box::new(x))),
-        map(and3(brace_open, nt_expr, brace_close), |(_, x, _)| {
-            AstNode::Factor(Box::new(x))
-        }),
-    )(str)
+    nt_num
+        .map(|x| AstNode::Factor(Box::new(x)))
+        .or((brace_open, nt_expr, brace_close)
+            .and()
+            .map(|(_, x, _)| AstNode::Factor(Box::new(x))))
+        .parse(str)
 }
 
 pub fn brace_open(str: &str) -> ParserResult<()> {
@@ -199,7 +199,7 @@ pub fn brace_close(str: &str) -> ParserResult<()> {
 }
 
 pub fn nt_num(str: &str) -> ParserResult<AstNode> {
-    map(unsigned_int(), |x| AstNode::Num(x))(str)
+    unsigned_int().map(|x| AstNode::Num(x)).parse(str)
 }
 
 fn eps(str: &str) -> ParserResult<AstNode> {

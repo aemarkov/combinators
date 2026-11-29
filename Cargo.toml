@@ -9,9 +9,9 @@ path = "src/lib.rs"
 
 [dependencies]
 
-[[example]]
-name = "expressions"
-path = "examples/expressions/main.rs"
+# [[example]]
+# name = "expressions"
+# path = "examples/expressions/main.rs"
 
 [[example]]
 name = "color"

@@ -2,7 +2,7 @@
 use crate::types::*;
 
 /// Creates a parsed which expects a given string
-pub fn tag<'a, 'b>(tag: &'b str) -> impl FnMut(&'a str) -> ParserResult<&'a str> + 'b {
+pub fn tag<'a, 'b>(tag: &'b str) -> impl Parser<'a, &'a str> + 'b {
     move |s: &'a str| {
         if s.starts_with(tag) {
             let (value, residual) = s.split_at(tag.len());
@@ -14,8 +14,8 @@ pub fn tag<'a, 'b>(tag: &'b str) -> impl FnMut(&'a str) -> ParserResult<&'a str>
 }
 
 /// Takes a specific number of characters
-pub fn take<'a>(n: usize) -> impl FnMut(&'a str) -> ParserResult<&'a str> {
-    move |s: &str| {
+pub fn take<'a>(n: usize) -> impl Parser<'a, &'a str> {
+    move |s: &'a str| {
         let byte_offset = s
             .char_indices()
             .map(|(i, _)| i)
@@ -29,11 +29,11 @@ pub fn take<'a>(n: usize) -> impl FnMut(&'a str) -> ParserResult<&'a str> {
 }
 
 /// Takes a characters while predicate is true
-pub fn take_while<F>(f: F) -> impl FnMut(&str) -> ParserResult<&str>
+pub fn take_while<'a, F>(f: F) -> impl Parser<'a, &'a str>
 where
     F: Fn(char) -> bool,
 {
-    move |s| {
+    move |s: &'a str| {
         let byte_offset = s
             .char_indices()
             // add extra iteration, because nth(s.len()) points one position behind the
@@ -52,54 +52,54 @@ mod tests {
 
     #[test]
     fn test_tag() {
-        let res = tag("abc")("abc123");
+        let res = tag("abc").parse("abc123");
         assert!(res.is_some());
         assert_eq!(res.unwrap().value, "abc");
         assert_eq!(res.unwrap().residual, "123");
 
-        let res = tag("abc")("abc");
+        let res = tag("abc").parse("abc");
         assert!(res.is_some());
         assert_eq!(res.unwrap().value, "abc");
         assert_eq!(res.unwrap().residual, "");
 
-        let res = tag("")("abc");
+        let res = tag("").parse("abc");
         assert!(res.is_some());
         assert_eq!(res.unwrap().value, "");
         assert_eq!(res.unwrap().residual, "abc");
 
-        let res = tag("abc")("123");
+        let res = tag("abc").parse("123");
         assert!(res.is_none());
     }
 
     #[test]
     fn test_take() {
-        let res = take(6)("приветмир");
+        let res = take(6).parse("приветмир");
         assert!(res.is_some());
         assert_eq!(res.unwrap().value, "привет");
         assert_eq!(res.unwrap().residual, "мир");
 
-        let res = take(6)("привет");
+        let res = take(6).parse("привет");
         assert!(res.is_some());
         assert_eq!(res.unwrap().value, "привет");
         assert_eq!(res.unwrap().residual, "");
 
-        let res = take(6)("прив");
+        let res = take(6).parse("прив");
         assert!(res.is_none());
     }
 
     #[test]
     fn test_take_while() {
-        let res = take_while(|c| c.is_alphabetic())("привет123");
+        let res = take_while(|c| c.is_alphabetic()).parse("привет123");
         assert!(res.is_some());
         assert_eq!(res.unwrap().value, "привет");
         assert_eq!(res.unwrap().residual, "123");
 
-        let res = take_while(|c| c.is_alphabetic())("привет");
+        let res = take_while(|c| c.is_alphabetic()).parse("привет");
         assert!(res.is_some());
         assert_eq!(res.unwrap().value, "привет");
         assert_eq!(res.unwrap().residual, "");
 
-        let res = take_while(|c| c.is_alphabetic())("123привет");
+        let res = take_while(|c| c.is_alphabetic()).parse("123привет");
         assert!(res.is_some());
         assert_eq!(res.unwrap().value, "");
         assert_eq!(res.unwrap().residual, "123привет");
