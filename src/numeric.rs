@@ -1,13 +1,7 @@
-/// This module contains common higher-level to parse different values
-use crate::{base::*, types::*};
+/// This module contains parsers for numeric values
+use crate::{basic::*, parser::*};
 
 use std::{ops::Neg, str::FromStr};
-
-/// Creates a parser to skip a whitespace
-pub fn whitespace<'a>() -> impl Parser<'a, ()> {
-    take_while(|c| c.is_whitespace()).map(|_| ())
-    //|str| take_while(|c| c.is_whitespace())(str).and_then(|res| Some(Parsed::new((), res.residual)))
-}
 
 /// Creates parser that wraps `str.parse::<T>()` to Parser API.
 /// Parses *entire* string to `T`
@@ -68,24 +62,6 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_whitespace() {
-        let res = whitespace().parse("hello");
-        assert!(res.is_some());
-        assert_eq!(res.unwrap().value, ());
-        assert_eq!(res.unwrap().residual, "hello");
-
-        let res = whitespace().parse("    hello");
-        assert!(res.is_some());
-        assert_eq!(res.unwrap().value, ());
-        assert_eq!(res.unwrap().residual, "hello");
-
-        let res = whitespace().parse("    ");
-        assert!(res.is_some());
-        assert_eq!(res.unwrap().value, ());
-        assert_eq!(res.unwrap().residual, "");
-    }
 
     #[test]
     fn test_from_str() {

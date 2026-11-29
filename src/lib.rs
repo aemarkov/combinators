@@ -1,8 +1,8 @@
-mod base;
-mod parsers;
-mod types;
+mod basic;
+mod numeric;
+mod parser;
 
 // Re-export items from sub-modules
-pub use base::*;
-pub use parsers::*;
-pub use types::*;
+pub use basic::*;
+pub use numeric::*;
+pub use parser::*;

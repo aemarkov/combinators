@@ -189,7 +189,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::base::*;
+    use crate::basic::*;
 
     #[test]
     fn test_and2() {

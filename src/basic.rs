@@ -1,5 +1,5 @@
 /// This module contains basic parsers
-use crate::types::*;
+use crate::parser::*;
 
 /// Creates a parsed which expects a given string
 pub fn tag<'a, 'b>(tag: &'b str) -> impl Parser<'a, &'a str> + 'b {
@@ -41,6 +41,12 @@ where
         let (value, residual) = s.split_at(byte_offset);
         Some(Parsed::new(value, residual))
     }
+}
+
+/// Creates a parser to skip a whitespace
+pub fn whitespace<'a>() -> impl Parser<'a, ()> {
+    take_while(|c| c.is_whitespace()).map(|_| ())
+    //|str| take_while(|c| c.is_whitespace())(str).and_then(|res| Some(Parsed::new((), res.residual)))
 }
 
 #[cfg(test)]
@@ -110,6 +116,24 @@ mod tests {
         let res = take_while(|c| !c.is_whitespace()).parse("abc");
         assert!(res.is_some());
         assert_eq!(res.unwrap().value, "abc");
+        assert_eq!(res.unwrap().residual, "");
+    }
+
+    #[test]
+    fn test_whitespace() {
+        let res = whitespace().parse("hello");
+        assert!(res.is_some());
+        assert_eq!(res.unwrap().value, ());
+        assert_eq!(res.unwrap().residual, "hello");
+
+        let res = whitespace().parse("    hello");
+        assert!(res.is_some());
+        assert_eq!(res.unwrap().value, ());
+        assert_eq!(res.unwrap().residual, "hello");
+
+        let res = whitespace().parse("    ");
+        assert!(res.is_some());
+        assert_eq!(res.unwrap().value, ());
         assert_eq!(res.unwrap().residual, "");
     }
 }
