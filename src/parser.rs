@@ -111,7 +111,7 @@ pub trait Parser<'a, T>: Sized {
     /// Takes the parser 0 or more times (like `*` in RegEx)
     /// NOTE: stops as soon as the parser succeeds without consuming any input
     /// (the value of that last match is dropped), otherwise it would loop forever
-    fn many0(&mut self) -> impl Parser<'a, Vec<T>> {
+    fn many0(mut self) -> impl Parser<'a, Vec<T>> {
         move |s: &'a str| {
             let mut results: Vec<T> = vec![];
             let mut s_ = s;
@@ -127,13 +127,13 @@ pub trait Parser<'a, T>: Sized {
     }
 
     /// Takes the parser 1 or more times (like `+` in RegEx)
-    fn many1(&mut self) -> impl Parser<'a, Vec<T>> {
-        move |s: &'a str| self.many0().parse(s).filter(|res| !res.value.is_empty())
+    fn many1(self) -> impl Parser<'a, Vec<T>> {
+        self.many0().and_then(|v| (!v.is_empty()).then_some(v))
     }
 
     /// Takes the parses 0 or 1 times
     /// In other words, transform from None to Parsed{None, residual}
-    fn opt(&mut self) -> impl Parser<'a, Option<T>> {
+    fn opt(mut self) -> impl Parser<'a, Option<T>> {
         move |s: &'a str| match self.parse(s) {
             Some(res) => Some(Parsed::new(Some(res.value), res.residual)),
             None => Some(Parsed::new(None, s)),
@@ -404,24 +404,22 @@ mod tests {
 
     #[test]
     fn test_many0() {
-        let mut parser = tag("ab");
-
-        let res = parser.many0().parse("ababc").unwrap();
+        let res = tag("ab").many0().parse("ababc").unwrap();
         assert_eq!(res.value, vec!["ab", "ab"]);
         assert_eq!(res.residual, "c");
 
         // Whole input consumed
-        let res = parser.many0().parse("abab").unwrap();
+        let res = tag("ab").many0().parse("abab").unwrap();
         assert_eq!(res.value, vec!["ab", "ab"]);
         assert_eq!(res.residual, "");
 
         // Zero matches is still a success
-        let res = parser.many0().parse("xyz").unwrap();
+        let res = tag("ab").many0().parse("xyz").unwrap();
         assert!(res.value.is_empty());
         assert_eq!(res.residual, "xyz");
 
         // Empty input
-        let res = parser.many0().parse("").unwrap();
+        let res = tag("ab").many0().parse("").unwrap();
         assert!(res.value.is_empty());
         assert_eq!(res.residual, "");
     }
@@ -454,35 +452,31 @@ mod tests {
 
     #[test]
     fn test_many1() {
-        let mut parser = tag("ab");
-
-        let res = parser.many1().parse("ababc").unwrap();
+        let res = tag("ab").many1().parse("ababc").unwrap();
         assert_eq!(res.value, vec!["ab", "ab"]);
         assert_eq!(res.residual, "c");
 
-        let res = parser.many1().parse("ab").unwrap();
+        let res = tag("ab").many1().parse("ab").unwrap();
         assert_eq!(res.value, vec!["ab"]);
         assert_eq!(res.residual, "");
 
         // Zero matches is a failure
-        assert!(parser.many1().parse("xyz").is_none());
-        assert!(parser.many1().parse("").is_none());
+        assert!(tag("ab").many1().parse("xyz").is_none());
+        assert!(tag("ab").many1().parse("").is_none());
     }
 
     #[test]
     fn test_opt() {
-        let mut parser = tag("ab");
-
-        let res = parser.opt().parse("abc").unwrap();
+        let res = tag("ab").opt().parse("abc").unwrap();
         assert_eq!(res.value, Some("ab"));
         assert_eq!(res.residual, "c");
 
         // Failure is turned into success without consuming input
-        let res = parser.opt().parse("xyz").unwrap();
+        let res = tag("ab").opt().parse("xyz").unwrap();
         assert_eq!(res.value, None);
         assert_eq!(res.residual, "xyz");
 
-        let res = parser.opt().parse("").unwrap();
+        let res = tag("ab").opt().parse("").unwrap();
         assert_eq!(res.value, None);
         assert_eq!(res.residual, "");
     }
