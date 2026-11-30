@@ -21,31 +21,17 @@ fn hex_byte<'a>() -> impl Parser<'a, u8> {
 
 /// Parses rgb color, e.g. rgb(10, 20, 30) with any spaces with braces
 fn rgb_color<'a>() -> impl Parser<'a, Color> {
-    (tag("rgb("), triplet(), tag(")"))
-        .and()
-        .map(|(_, rgb, _)| return rgb)
-}
-
-/// Parses three comma separated decimals, e.g. 10, 20, 30
-fn triplet<'a>() -> impl Parser<'a, (u8, u8, u8)> {
-    (
-        number_with_comma(),
-        number_with_comma(),
-        number_with_space(),
+    let values = (
+        comma(unsigned_int::<u8>()),
+        comma(unsigned_int::<u8>()),
+        trim(unsigned_int::<u8>()),
     )
-        .and()
+        .and();
+    (tag("rgb("), values, tag(")")).and().map(|(_, rgb, _)| rgb)
 }
 
-/// Parses decimal with spaces and comma, e.g. "  10  ,"
-fn number_with_comma<'a>() -> impl Parser<'a, u8> {
-    number_with_space().and(tag(",")).map(|(x, _)| x)
-}
-
-/// Parses decimal with spaces around, e.g. " 10  "
-fn number_with_space<'a>() -> impl Parser<'a, u8> {
-    (whitespace(), unsigned_int::<u8>(), whitespace())
-        .and()
-        .map(|(_, x, _)| x)
+fn comma<'a, T, P: Parser<'a, T>>(p: P) -> impl Parser<'a, T> {
+    trim(p).and(tag(",")).map(|(x, _)| x)
 }
 
 /// Parses either hex or rgb color

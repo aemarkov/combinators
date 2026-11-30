@@ -1,16 +1,7 @@
 /// This module contains parsers for numeric values
 use crate::{basic::*, parser::*};
 
-use std::{ops::Neg, str::FromStr};
-
-/// Creates parser that wraps `str.parse::<T>()` to Parser API.
-/// Parses *entire* string to `T`
-pub fn from_str<'a, T>() -> impl Parser<'a, T>
-where
-    T: FromStr,
-{
-    |s: &'a str| s.parse::<T>().ok().map(|number| Parsed::new(number, ""))
-}
+use std::str::FromStr;
 
 // Helper macro to impl trait for multiple types and reduce boilerplate
 macro_rules! impl_trait {
@@ -28,9 +19,14 @@ impl_trait!(Uint, u8, u16, u32, u64, u128, usize);
 pub trait Int: FromStr {}
 impl_trait!(Int, i8, i16, i32, i64, i128, isize);
 
-/// Creates parser to read out digits
+/// Creates parser to read digits of arbitrary radix
+pub fn digits_radix<'a>(radix: u32) -> impl Parser<'a, &'a str> {
+    take_while(move |c| c.is_digit(radix))
+}
+
+/// Creates parser to read decimal (radix 10) digits
 pub fn digits<'a>() -> impl Parser<'a, &'a str> {
-    take_while(|c| c.is_ascii_digit())
+    digits_radix(10)
 }
 
 /// Creates parser to parse unsigned integer from string
@@ -45,18 +41,12 @@ where
 pub fn signed_int<'a, T>() -> impl Parser<'a, T>
 where
     T: Int,
-    T: Neg<Output = T>,
 {
-    // str.parse::<T> can parse sign itself. However, when I check for sign
-    // by tag(), it consumes the sign char. Ideally, we have to check without
-    // consumption but it's not possible with current API.
-    // TODO: improve
-    let sign = tag("-").or(tag(""));
-    let number = digits().bind(from_str::<'a, T>());
-    sign.and(number).map(|(sign, number)| match sign {
-        "-" => -number,
-        _ => number,
-    })
+    tag("-")
+        .or(tag(""))
+        .and(digits())
+        .recognize()
+        .bind(from_str::<'a, T>())
 }
 
 #[cfg(test)]
@@ -64,11 +54,56 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_from_str() {
-        let res = from_str::<u32>().parse("123");
+    fn test_digits() {
+        let res = digits().parse("123abc");
         assert!(res.is_some());
-        assert_eq!(res.unwrap().value, 123);
-        assert_eq!(res.unwrap().residual, "")
+        assert_eq!(res.unwrap().value, "123");
+        assert_eq!(res.unwrap().residual, "abc");
+
+        let res = digits().parse("123");
+        assert!(res.is_some());
+        assert_eq!(res.unwrap().value, "123");
+        assert_eq!(res.unwrap().residual, "");
+
+        // No digits is still a success with an empty value
+        let res = digits().parse("abc123");
+        assert!(res.is_some());
+        assert_eq!(res.unwrap().value, "");
+        assert_eq!(res.unwrap().residual, "abc123");
+
+        // Hex letters are not decimal digits
+        let res = digits().parse("12ab");
+        assert!(res.is_some());
+        assert_eq!(res.unwrap().value, "12");
+        assert_eq!(res.unwrap().residual, "ab");
+    }
+
+    #[test]
+    fn test_digits_radix() {
+        let res = digits_radix(16).parse("ff09xyz");
+        assert!(res.is_some());
+        assert_eq!(res.unwrap().value, "ff09");
+        assert_eq!(res.unwrap().residual, "xyz");
+
+        let res = digits_radix(16).parse("FfAa");
+        assert!(res.is_some());
+        assert_eq!(res.unwrap().value, "FfAa");
+        assert_eq!(res.unwrap().residual, "");
+
+        let res = digits_radix(2).parse("1012");
+        assert!(res.is_some());
+        assert_eq!(res.unwrap().value, "101");
+        assert_eq!(res.unwrap().residual, "2");
+
+        let res = digits_radix(8).parse("1789");
+        assert!(res.is_some());
+        assert_eq!(res.unwrap().value, "17");
+        assert_eq!(res.unwrap().residual, "89");
+
+        let res = digits_radix(2).parse("xyz");
+        assert!(res.is_some());
+        assert_eq!(res.unwrap().value, "");
+        assert_eq!(res.unwrap().residual, "xyz");
     }
 
     #[test]
