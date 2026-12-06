@@ -7,74 +7,27 @@ use combinators::*;
 
 type Color = (u8, u8, u8);
 
-/// Parses HEX color, e.g. #aabbcc
-fn hex_color<'a>() -> impl Parser<'a, Color> {
-    (tag("#"), hex_byte(), hex_byte(), hex_byte())
-        .and()
-        .map(|(_, r, g, b)| (r, g, b))
-}
-
-/// Parses 2-digits HEX byte, e.g. "aa"
-fn hex_byte<'a>() -> impl Parser<'a, u8> {
-    take(2).and_then(|x| u8::from_str_radix(x, 16).ok())
-}
-
-/// Parses rgb color, e.g. rgb(10, 20, 30) with any spaces with braces
-fn rgb_color<'a>() -> impl Parser<'a, Color> {
-    let values = (
-        comma(unsigned_int::<u8>()),
-        comma(unsigned_int::<u8>()),
-        trim(unsigned_int::<u8>()),
-    )
-        .and();
-    (tag("rgb("), values, tag(")")).and().map(|(_, rgb, _)| rgb)
-}
-
-fn comma<'a, T, P: Parser<'a, T>>(p: P) -> impl Parser<'a, T> {
-    trim(p).and(tag(",")).map(|(x, _)| x)
-}
-
-/// Parses either hex or rgb color
+/// Parses CSS-style color: `#aabbcc` or `rgb(10, 20, 30)`
 fn color<'a>() -> impl Parser<'a, Color> {
-    rgb_color().or(hex_color())
+    let dec_num = || unsigned_int::<u8>();
+
+    // Trim whitespace around numbers, e.g, rgb( 10, 20 , 30  )
+    let num_whitespace = || trim(dec_num());
+    let num_comma = || num_whitespace().and(tag(",")).map(|(x, _)| x);
+    let values = (num_comma(), num_comma(), num_whitespace()).and();
+    let color_rgb = (tag("rgb("), values, tag(")")).and().map(|(_, rgb, _)| rgb);
+
+    let hex_byte = || take(2).map_opt(|x| u8::from_str_radix(x, 16).ok());
+    let color_hex = (tag("#"), hex_byte(), hex_byte(), hex_byte())
+        .and()
+        .map(|(_, r, g, b)| (r, g, b));
+
+    color_rgb.or(color_hex)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_hex_byte() {
-        let res = hex_byte().parse("abcdef");
-        assert!(res.is_some());
-        assert_eq!(res.unwrap().value, 0xab);
-        assert_eq!(res.unwrap().residual, "cdef");
-
-        let res = hex_byte().parse("a");
-        assert!(res.is_none());
-    }
-
-    #[test]
-    fn test_hex_color() {
-        let res = hex_color().parse("#abcdefblabla");
-        assert!(res.is_some());
-        assert_eq!(res.unwrap().value, (0xab, 0xcd, 0xef));
-        assert_eq!(res.unwrap().residual, "blabla");
-
-        let res = hex_color().parse("abcde");
-        assert!(res.is_none());
-    }
-
-    #[test]
-    fn test_rgb_color() {
-        let res = rgb_color().parse("rgb( 220, 230 , 100   )bla");
-        assert!(res.is_some());
-        assert_eq!(res.unwrap().value, (220, 230, 100));
-        assert_eq!(res.unwrap().residual, "bla");
-
-        let res = rgb_color().parse("rgb(220, 230");
-        assert!(res.is_none());
-    }
 
     #[test]
     fn test_color() {
