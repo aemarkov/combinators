@@ -10,9 +10,8 @@ fn parse_args() -> Option<String> {
 
 fn main() {
     if let Some(input) = parse_args() {
-        if let Some(res) = expression::nt_expr(&input) {
-            println!("{:?}", res.value);
-            println!("AST:\n{}", res.value);
+        if let Some(res) = expression::calc(&input) {
+            println!("{:}", res.value);
         } else {
             println!("Failed to parse");
         }
