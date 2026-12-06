@@ -74,7 +74,8 @@ pub trait Parser<'a, T>: Sized {
 
     /// Maps parser `str -> ParserResult<T>` to the parser `str -> ParserResult<T2>`
     /// by applying a function T -> Option<U>
-    fn and_then<F, T2>(mut self, mut f: F) -> impl Parser<'a, T2>
+    /// Very useful, because parsing the string may fail
+    fn map_opt<F, T2>(mut self, mut f: F) -> impl Parser<'a, T2>
     where
         F: FnMut(T) -> Option<T2>,
     {
@@ -85,10 +86,9 @@ pub trait Parser<'a, T>: Sized {
     }
 
     /// Maps parser `str -> ParserResult<T>` to the parser `str -> ParserResult<T2>` by
-    /// parsing a value with a parser `P`.
-    /// Apply function T -> impl Parser<T2> to `Parsed.value`.
-    /// NOTE: residual of the P is lost
-    fn bind<P, T2>(mut self, mut p: P) -> impl Parser<'a, T2>
+    /// parsing a value with a nested parser `P`.
+    /// Nested parser should consume entire input to success
+    fn map_parse<P, T2>(mut self, mut p: P) -> impl Parser<'a, T2>
     where
         Self: Parser<'a, &'a str>,
         P: Parser<'a, T2>,
@@ -96,7 +96,25 @@ pub trait Parser<'a, T>: Sized {
         move |s: &'a str| {
             let res1 = self.parse(s)?;
             let res2 = p.parse(res1.value)?;
-            Some(Parsed::new(res2.value, res1.residual))
+            //Some(Parsed::new(res2.value, res1.residual))
+            if res2.residual.is_empty() {
+                return Some(Parsed::new(res2.value, res1.residual));
+            } else {
+                return None;
+            }
+        }
+    }
+
+    /// Parses the rest of the input based on the result of first parsing
+    /// Also can be known as monadic bind or flatmap
+    fn and_then<F, P, T2>(mut self, mut f: F) -> impl Parser<'a, T2>
+    where
+        F: FnMut(T) -> P,
+        P: Parser<'a, T2>,
+    {
+        move |s: &'a str| {
+            let res = self.parse(s)?;
+            f(res.value).parse(res.residual)
         }
     }
 
@@ -126,9 +144,54 @@ pub trait Parser<'a, T>: Sized {
         }
     }
 
+    /// Takes the parser 0 or more times (like `*` in RegEx) and folds it (compute single
+    /// value).
+    /// NOTE: stops as soon as the parser succeeds without consuming any input
+    /// (the value of that last match is dropped), otherwise it would loop forever
+    fn many0_fold<T2, F, I>(mut self, init: I, mut f: F) -> impl Parser<'a, T2>
+    where
+        F: FnMut(T2, T) -> T2,
+        I: Fn() -> T2,
+    {
+        move |s: &'a str| {
+            let mut acc = init();
+            let mut s_ = s;
+            while let Some(res) = self.parse(s_) {
+                if res.residual.len() == s_.len() {
+                    break;
+                }
+                acc = f(acc, res.value);
+                s_ = res.residual;
+            }
+            Some(Parsed::new(acc, s_))
+        }
+    }
+
     /// Takes the parser 1 or more times (like `+` in RegEx)
     fn many1(self) -> impl Parser<'a, Vec<T>> {
-        self.many0().and_then(|v| (!v.is_empty()).then_some(v))
+        self.many0().map_opt(|v| (!v.is_empty()).then_some(v))
+    }
+
+    /// Takes the parser 1 or more times (like `+` in RegEx) and folds it (compute single
+    /// value)
+    /// NOTE: like `many1`, fails if nothing was consumed
+    fn many1_fold<T2, F, I>(mut self, init: I, mut f: F) -> impl Parser<'a, T2>
+    where
+        F: FnMut(T2, T) -> T2,
+        I: Fn() -> T2,
+    {
+        move |s: &'a str| {
+            let mut acc = init();
+            let mut s_ = s;
+            while let Some(res) = self.parse(s_) {
+                if res.residual.len() == s_.len() {
+                    break;
+                }
+                acc = f(acc, res.value);
+                s_ = res.residual;
+            }
+            (s_.len() != s.len()).then(|| Parsed::new(acc, s_))
+        }
     }
 
     /// Takes the parses 0 or 1 times
@@ -239,7 +302,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::basic::*;
+    use crate::{basic::*, signed_int, unsigned_int};
 
     #[test]
     fn test_and2() {
@@ -319,42 +382,65 @@ mod tests {
     }
 
     #[test]
-    fn test_and_then() {
+    fn test_map_opt() {
         // Parse string first, then transform result with T->Option<U> function
         let f = |s: &str| s.parse::<i32>().ok();
 
-        let res = take(3).and_then(f).parse("123abc");
+        let res = take(3).map_opt(f).parse("123abc");
         assert!(res.is_some());
         assert_eq!(res.unwrap().value, 123);
         assert_eq!(res.unwrap().residual, "abc");
 
         // First parser fails
-        let res = take(3).and_then(f).parse("12");
+        let res = take(3).map_opt(f).parse("12");
         assert!(res.is_none());
 
         // Second parser fails
-        let res = take(3).and_then(f).parse("12abc");
+        let res = take(3).map_opt(f).parse("12abc");
         assert!(res.is_none());
     }
 
     #[test]
-    fn test_bind() {
+    fn test_map_parse() {
         // Parse string first, then parse the result with nested parser
         // Difference from previous: parser, not a simple function
         // Simple parser that parses string to number
         let numeric_parser = |s: &str| s.parse::<i32>().ok().map(|value| Parsed::new(value, ""));
 
-        let res = take(3).bind(numeric_parser).parse("123abc");
+        let res = take(3).map_parse(numeric_parser).parse("123abc");
         assert!(res.is_some());
         assert_eq!(res.unwrap().value, 123);
         assert_eq!(res.unwrap().residual, "abc");
 
-        // First parser fails
-        let res = take(3).bind(numeric_parser).parse("12");
+        // Outer parser fails
+        let res = take(3).map_parse(numeric_parser).parse("12");
         assert!(res.is_none());
 
-        // Second parser fails
-        let res = take(3).bind(numeric_parser).parse("12abc");
+        // Inner parser fails
+        let res = take(3).map_parse(numeric_parser).parse("12abc");
+        assert!(res.is_none());
+
+        // Inner parse consumes not all input
+        let res = take(3).map_parse(tag("ab")).parse("abcd");
+        assert!(res.is_none());
+    }
+
+    #[test]
+    fn test_and_then() {
+        // Example: calc simple expression
+        let p = || {
+            unsigned_int::<u32>()
+                .and_then(|a| tag("+").and(unsigned_int::<u32>()).map(move |(_, b)| a + b))
+        };
+
+        let res = p().parse("1+2");
+        assert!(res.is_some());
+        assert_eq!(res.unwrap().value, 3);
+
+        let res = p().parse("a+2");
+        assert!(res.is_none());
+
+        let res = p().parse("1+b");
         assert!(res.is_none());
     }
 
@@ -463,6 +549,27 @@ mod tests {
         // Zero matches is a failure
         assert!(tag("ab").many1().parse("xyz").is_none());
         assert!(tag("ab").many1().parse("").is_none());
+    }
+
+    #[test]
+    fn test_many1_fold() {
+        let res = tag("ab")
+            .many1_fold(|| 0, |acc, _| acc + 1)
+            .parse("ababc")
+            .unwrap();
+        assert_eq!(res.value, 2);
+        assert_eq!(res.residual, "c");
+
+        // Zero matches fail, unlike many0_fold
+        assert!(tag("ab")
+            .many1_fold(|| 0, |acc, _| acc + 1)
+            .parse("xyz")
+            .is_none());
+        // Nothing consumed means nothing matched
+        assert!(tag("")
+            .many1_fold(|| 0, |acc, _| acc + 1)
+            .parse("abc")
+            .is_none());
     }
 
     #[test]

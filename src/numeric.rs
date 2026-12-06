@@ -34,7 +34,7 @@ pub fn unsigned_int<'a, T>() -> impl Parser<'a, T>
 where
     T: Uint,
 {
-    digits().bind(from_str())
+    digits().map_parse(from_str())
 }
 
 /// Creates parser to parses signed integer from string
@@ -46,7 +46,7 @@ where
         .or(tag(""))
         .and(digits())
         .recognize()
-        .bind(from_str::<'a, T>())
+        .map_parse(from_str::<'a, T>())
 }
 
 #[cfg(test)]
