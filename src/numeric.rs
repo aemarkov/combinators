@@ -19,12 +19,12 @@ impl_trait!(Uint, u8, u16, u32, u64, u128, usize);
 pub trait Int: FromStr {}
 impl_trait!(Int, i8, i16, i32, i64, i128, isize);
 
-/// Creates parser to read digits of arbitrary radix
+/// Creates parser to read digits of arbitrary radix (at least one)
 pub fn digits_radix<'a>(radix: u32) -> impl Parser<'a, &'a str> {
-    take_while(move |c| c.is_digit(radix))
+    take_while1(move |c| c.is_digit(radix))
 }
 
-/// Creates parser to read decimal (radix 10) digits
+/// Creates parser to read decimal (radix 10) digits (at least one)
 pub fn digits<'a>() -> impl Parser<'a, &'a str> {
     digits_radix(10)
 }
@@ -65,11 +65,10 @@ mod tests {
         assert_eq!(res.unwrap().value, "123");
         assert_eq!(res.unwrap().residual, "");
 
-        // No digits is still a success with an empty value
-        let res = digits().parse("abc123");
-        assert!(res.is_some());
-        assert_eq!(res.unwrap().value, "");
-        assert_eq!(res.unwrap().residual, "abc123");
+        // No digits is a failure
+        assert!(digits().parse("abc").is_none());
+        assert!(digits().parse("abc123").is_none());
+        assert!(digits().parse("").is_none());
 
         // Hex letters are not decimal digits
         let res = digits().parse("12ab");
@@ -100,10 +99,7 @@ mod tests {
         assert_eq!(res.unwrap().value, "17");
         assert_eq!(res.unwrap().residual, "89");
 
-        let res = digits_radix(2).parse("xyz");
-        assert!(res.is_some());
-        assert_eq!(res.unwrap().value, "");
-        assert_eq!(res.unwrap().residual, "xyz");
+        assert!(digits_radix(2).parse("xyz").is_none());
     }
 
     #[test]
@@ -141,5 +137,20 @@ mod tests {
 
         let res = signed_int::<i32>().parse("hello");
         assert_eq!(res.is_none(), true);
+
+        // Sign without digits
+        assert!(signed_int::<i32>().parse("-").is_none());
+
+        // Boundaries
+        let res = signed_int::<i32>().parse("-2147483648").unwrap();
+        assert_eq!(res.value, i32::MIN);
+        assert_eq!(res.residual, "");
+
+        let res = signed_int::<i32>().parse("2147483647").unwrap();
+        assert_eq!(res.value, i32::MAX);
+
+        // Overflow fails instead of wrapping
+        assert!(signed_int::<i32>().parse("-2147483649").is_none());
+        assert!(signed_int::<i32>().parse("2147483648").is_none());
     }
 }

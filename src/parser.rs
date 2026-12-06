@@ -96,7 +96,6 @@ pub trait Parser<'a, T>: Sized {
         move |s: &'a str| {
             let res1 = self.parse(s)?;
             let res2 = p.parse(res1.value)?;
-            //Some(Parsed::new(res2.value, res1.residual))
             if res2.residual.is_empty() {
                 return Some(Parsed::new(res2.value, res1.residual));
             } else {
@@ -302,7 +301,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{basic::*, signed_int, unsigned_int};
+    use crate::{basic::*, unsigned_int};
 
     #[test]
     fn test_and2() {
@@ -522,18 +521,18 @@ mod tests {
         assert_eq!(res.residual, "");
 
         // Same for a real parser that matches an empty prefix
-        let res = take_while(|c| c == 'x').many0().parse("abc").unwrap();
+        let res = take_while0(|c| c == 'x').many0().parse("abc").unwrap();
         assert!(res.value.is_empty());
         assert_eq!(res.residual, "abc");
 
         // Progress is kept until the parser stops consuming
-        let res = take_while(|c| c == 'x').many0().parse("xxabc").unwrap();
+        let res = take_while0(|c| c == 'x').many0().parse("xxabc").unwrap();
         assert_eq!(res.value, vec!["xx"]);
         assert_eq!(res.residual, "abc");
 
         // Nothing consumed means nothing matched for many1
         assert!(tag("").many1().parse("abc").is_none());
-        assert!(take_while(|c| c == 'x').many1().parse("abc").is_none());
+        assert!(take_while0(|c| c == 'x').many1().parse("abc").is_none());
     }
 
     #[test]

@@ -34,8 +34,9 @@ pub fn take<'a>(n: usize) -> impl Parser<'a, &'a str> {
     }
 }
 
-/// Takes a characters while predicate is true
-pub fn take_while<'a, F>(f: F) -> impl Parser<'a, &'a str>
+/// Takes characters while predicate is true (like `*` in RegEx)
+/// Always succeeds, the result may be an empty string
+pub fn take_while0<'a, F>(f: F) -> impl Parser<'a, &'a str>
 where
     F: Fn(char) -> bool,
 {
@@ -49,9 +50,17 @@ where
     }
 }
 
+/// Takes characters while predicate is true, at least one (like `+` in RegEx)
+pub fn take_while1<'a, F>(f: F) -> impl Parser<'a, &'a str>
+where
+    F: Fn(char) -> bool,
+{
+    take_while0(f).map_opt(|s| (!s.is_empty()).then_some(s))
+}
+
 /// Creates a parser to skip a whitespace
 pub fn whitespace<'a>() -> impl Parser<'a, ()> {
-    take_while(|c| c.is_whitespace()).map(|_| ())
+    take_while0(|c| c.is_whitespace()).map(|_| ())
 }
 
 /// Creates a parser that ignores the whitespace around the matching input
@@ -126,32 +135,51 @@ mod tests {
     }
 
     #[test]
-    fn test_take_while() {
-        let res = take_while(|c| c.is_alphabetic()).parse("привет123");
+    fn test_take_while0() {
+        let res = take_while0(|c| c.is_alphabetic()).parse("привет123");
         assert!(res.is_some());
         assert_eq!(res.unwrap().value, "привет");
         assert_eq!(res.unwrap().residual, "123");
 
-        let res = take_while(|c| c.is_alphabetic()).parse("привет");
+        let res = take_while0(|c| c.is_alphabetic()).parse("привет");
         assert!(res.is_some());
         assert_eq!(res.unwrap().value, "привет");
         assert_eq!(res.unwrap().residual, "");
 
-        let res = take_while(|c| c.is_alphabetic()).parse("123привет");
+        let res = take_while0(|c| c.is_alphabetic()).parse("123привет");
         assert!(res.is_some());
         assert_eq!(res.unwrap().value, "");
         assert_eq!(res.unwrap().residual, "123привет");
 
         // predicate that is true for '\0' must not affect the end-of-input handling
-        let res = take_while(|c| c != ';').parse("abc");
+        let res = take_while0(|c| c != ';').parse("abc");
         assert!(res.is_some());
         assert_eq!(res.unwrap().value, "abc");
         assert_eq!(res.unwrap().residual, "");
 
-        let res = take_while(|c| !c.is_whitespace()).parse("abc");
+        let res = take_while0(|c| !c.is_whitespace()).parse("abc");
         assert!(res.is_some());
         assert_eq!(res.unwrap().value, "abc");
         assert_eq!(res.unwrap().residual, "");
+    }
+
+    #[test]
+    fn test_take_while1() {
+        let res = take_while1(|c| c.is_alphabetic()).parse("привет123");
+        assert!(res.is_some());
+        assert_eq!(res.unwrap().value, "привет");
+        assert_eq!(res.unwrap().residual, "123");
+
+        let res = take_while1(|c| c.is_alphabetic()).parse("привет");
+        assert!(res.is_some());
+        assert_eq!(res.unwrap().value, "привет");
+        assert_eq!(res.unwrap().residual, "");
+
+        // Nothing taken is a failure, unlike take_while0
+        assert!(take_while1(|c| c.is_alphabetic())
+            .parse("123привет")
+            .is_none());
+        assert!(take_while1(|c| c.is_alphabetic()).parse("").is_none());
     }
 
     #[test]
